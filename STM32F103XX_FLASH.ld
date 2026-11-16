@@ -56,7 +56,7 @@ ENTRY(Reset_Handler)
 MEMORY
 {
 RAM (xrw)      : ORIGIN = 0x20000000, LENGTH = 10K
-FLASH (rx)      : ORIGIN = 0x8000000, LENGTH = 32K
+FLASH (rx)      : ORIGIN = 0x8000000, LENGTH = 31K
 }
 _config_start = ORIGIN(FLASH) + LENGTH(FLASH);   /* 0x08007C00 */
 _config_size  = 1K;                              /* 0x400，页大小 */

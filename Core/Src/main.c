@@ -46,12 +46,11 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-uint8_t initialized = 0;
 uint64_t time_cnt = 0;
+uint8_t initialized = 0;
 uint16_t config = 0;
-
-uint16_t id = 0;
-uint16_t can_id = 0x100;
+uint8_t id = 0;
+uint8_t fb_rate = 200;
 uint8_t feedback_rate = 200;
 /* USER CODE END PV */
 
@@ -88,7 +87,6 @@ void convertConfig()
             id ++;
         }
     }
-    can_id += id;
 }
 /* USER CODE END PFP */
 
