@@ -2,5 +2,13 @@
 #define __CONFIG_H
 #include <stdint.h>
 
-uint16_t getConfig();
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+uint16_t getConfig(void);
+
+#ifdef __cplusplus
+}
+#endif
 #endif

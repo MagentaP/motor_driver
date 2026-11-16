@@ -47,6 +47,12 @@
 
 /* USER CODE BEGIN PV */
 uint8_t initialized = 0;
+uint64_t time_cnt = 0;
+uint16_t config = 0;
+
+uint16_t id = 0;
+uint16_t can_id = 0x100;
+uint8_t feedback_rate = 200;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -56,8 +62,33 @@ void HAL_SYSTICK_Callback(void)
 {
     if (initialized)
     {
-        
+        static int id_display = -1;
+        time_cnt ++;
+        if (time_cnt % 150 == 0)
+        {
+            id_display --;
+            if (id_display >= 0)
+            {
+                HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
+            }
+            else if (id_display < -10)
+            {
+                id_display = id * 2;
+            }
+        }
     }
+}
+
+void convertConfig()
+{
+    for (uint16_t i = 9; i < 16; i ++)
+    {
+        if (!(config & 0b1 << i))
+        {
+            id ++;
+        }
+    }
+    can_id += id;
 }
 /* USER CODE END PFP */
 
@@ -101,7 +132,9 @@ int main(void)
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
   HAL_Delay(100);
-  getConfig();
+  config = getConfig();
+  convertConfig();
+  initialized = 1;
   /* USER CODE END 2 */
 
   /* Infinite loop */
