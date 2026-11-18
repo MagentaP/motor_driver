@@ -2,11 +2,12 @@
 #include "stm32f1xx_hal.h"
 #include "stm32f1xx_hal_flash.h"
 #include "stm32f1xx_hal_flash_ex.h"
-#include "gpio.h"
+// #include "gpio.h"
 /*
 config
-[15:9]  [8:7]           [6]             [5]             [4:0]
-can_id  |feedback rate  |motor 2 type   |motor 1 type   |mode
+[15:8]      [7:5]   [4:3]           [2:0]
+reserved    |can_id |feedback rate  |mode
+Caution: The hardware flash controller could not write any data smaller than uint16_t
 */
 extern "C" unsigned char _config_start[];   /* = 0x08007C00 */
 extern "C" unsigned char _config_size[];     /* = 0x400 */
@@ -16,24 +17,26 @@ const uint32_t CONFIG_START_ADDR = ((uint32_t)_config_start);
 const uint32_t CONFIG_SIZE = ((uint32_t)_config_size);
 const uint32_t TIMEOUT_MS = 3000;
 
-// Default config: CAN_ID 0x101，FB 200 Hz, motor type both 530, INITIALIZED
-static uint16_t config = 0b1111111111100000;    
+// Default config: CAN_ID 0x101，FB 200 Hz, INITIALIZED_ENC
+static uint16_t config = 0b1111111111111000;    
 
 enum Mode
 {
-    INITIALIZED         = 0b00000,
-    CONFIGURING_RATE    = 0b10000,
-    CONFIGURING_MOTOR2  = 0b11000,
-    CONFIGURING_MOTOR1  = 0b11100,
-    CONFIGURING_CAN     = 0b11110,
-    UNINITIALIZED       = 0b11111,
+    // Reserved 110, 100
+    INITIALIZED_NO_ENC  = 0b010,
+    INITIALIZED_ENC     = 0b000,
+    CONFIGURING_MOTOR   = 0b001,
+    CONFIGURING_RATE    = 0b011,
+    CONFIGURING_CAN     = 0b101,
+    UNINITIALIZED       = 0b111,
 };
 
 enum Feedback_Rate
 {
-    FB_50HZ     = 0b00,
-    FB_100HZ    = 0b10,
-    FB_200HZ    = 0b11,
+    FB_200HZ    = 0b00,
+    FB_100HZ    = 0b01,
+    FB_50HZ     = 0b10,
+    FB_ON_MSG   = 0b11,
 };
 
 
@@ -44,7 +47,7 @@ static uint16_t getFlash(uint32_t offset)
 
 static uint8_t isConfigInitialized(uint16_t config)
 {
-    return !(config & UNINITIALIZED);
+    return !(config & 0b1);
 }
 
 static void erasePage()
@@ -84,69 +87,53 @@ static uint8_t updateConfig(uint16_t &config_iter, uint32_t &iter)
 {
     switch (config_iter & UNINITIALIZED)
     {
-        case CONFIGURING_RATE:
+        case CONFIGURING_MOTOR:
+            config_iter = (config_iter & ~0b111) | INITIALIZED_NO_ENC;
+            write2Bits(iter, config_iter);
             HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
-            for (int i = 8; i > 7; i --)
-            {
-                if (config_iter & (0b1 << i))
-                {
-                    config_iter &= ~(uint16_t)(1u << i);
-                    write2Bits(iter, config_iter);
-                    break;
-                }
-            }
             HAL_Delay(TIMEOUT_MS);
             HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
-            config_iter &= 0b1111111111100000 | INITIALIZED;
+            config_iter = (config_iter & ~0b111) | INITIALIZED_ENC;
             write2Bits(iter, config_iter);
             return 0;
             break;
-        case CONFIGURING_MOTOR2:
-            config_iter &= 0b1111111111100000 | CONFIGURING_RATE;
-            write2Bits(iter, config_iter);
-            for (int i = 0; i < 16; i++)
-            {
-                HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
-                HAL_Delay(200);
-            }
-            config_iter &= 0b1111111110100000 | CONFIGURING_RATE;
-            write2Bits(iter, config_iter);
-            return 1;
-            break;
-        case CONFIGURING_MOTOR1:
-            config_iter &= 0b1111111111100000 | CONFIGURING_MOTOR2;
+        case CONFIGURING_RATE:
+        {
+            uint8_t fb_rate_iter = static_cast<uint8_t>((config_iter & 0b11000) + 0b1000);
+            fb_rate_iter &= 0b11000;
+            config_iter &= ~ 0b11000;
+            config_iter |= fb_rate_iter;
             write2Bits(iter, config_iter);
             for (int i = 0; i < 30; i++)
             {
                 HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
                 HAL_Delay(100);
             }
-            config_iter &= 0b1111111111000000 | CONFIGURING_MOTOR2;
+            config_iter = (config_iter & ~0b111) | CONFIGURING_MOTOR;
             write2Bits(iter, config_iter);
             return 1;
             break;
+        }
         case CONFIGURING_CAN:
-            for (int i = 15; i > 8; i --)
-            {
-                if (config_iter & (0b1 << i))
-                {
-                    config_iter &= ~(uint16_t)(1u << i);
-                    write2Bits(iter, config_iter);
-                    break;
-                }
-            }
+        {
+            uint8_t id_iter = static_cast<uint8_t>((config_iter & 0b11100000) + 0b100000);
+            config_iter &= ~ 0b11100000;
+            config_iter |= id_iter;
+            write2Bits(iter, config_iter);
             HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
             HAL_Delay(100);
             HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
             HAL_Delay(TIMEOUT_MS);
-            config_iter &= 0b1111111111100000 | CONFIGURING_MOTOR1;
+            config_iter = (config_iter & ~0b111) | CONFIGURING_RATE;
             write2Bits(iter, config_iter);
             return 1;
             break;
-        case UNINITIALIZED:
-        case INITIALIZED:
+        }
+        case INITIALIZED_NO_ENC:
+        case INITIALIZED_ENC:
+        case UNINITIALIZED: // It's the default value of config_iter instead of the last config in flash
         default:
-            config_iter = 0b1111111111100000 | CONFIGURING_CAN;
+            config_iter = 0b1111111111111000 | CONFIGURING_CAN;
             write2Bits(iter, config_iter);
             HAL_Delay(1000);
             write2Bits(iter, config);
@@ -156,13 +143,31 @@ static uint8_t updateConfig(uint16_t &config_iter, uint32_t &iter)
     }
 }
 
-uint16_t getConfig()
+static void convertConfig(uint16_t config_in, Config* config_out)
 {
-    uint16_t config_iter = 0xFFFF;
-    uint32_t iter = 0;
+    config_out->mode = NORMAL;
+    config_out->id = ((config_in >> 5) & 0b111) + 1;
+    switch ((config_in >> 3) & 0b11)
+    {
+        case FB_ON_MSG:
+            config_out->feedback_interval = 0;
+            break;
+        case FB_50HZ:
+            config_out->feedback_interval = 20;
+            break;
+        case FB_100HZ:
+            config_out->feedback_interval = 10;
+            break;
+        case FB_200HZ:
+        default:
+            config_out->feedback_interval = 5;
+            break;
+    }
+    config_out->motor_type = (config_in >> 1) & 0b1;
+}
 
-    // Set config with the lastest functionable config
-    // Set config_iter with the lastest config
+static void getLatest(uint32_t& iter, uint16_t& config_iter)
+{
     for (iter = 0; iter < CONFIG_SIZE; iter += 2)
     {
         uint16_t config_temp = getFlash(iter);
@@ -176,7 +181,18 @@ uint16_t getConfig()
         }
         config_iter = config_temp;
     }
+}
+
+
+void getConfig(Config* config_out)
+{
+    uint16_t config_iter = 0xFFFF;
+    uint32_t iter = 0;
+
+    // Set config with the lastest functionable config
+    // Set config_iter with the lastest config
+    getLatest(iter, config_iter);
 
     while(updateConfig(config_iter, iter));
-    return config_iter;
+    convertConfig(config_iter, config_out);
 }
