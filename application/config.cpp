@@ -2,42 +2,51 @@
 #include "stm32f1xx_hal.h"
 #include "stm32f1xx_hal_flash.h"
 #include "stm32f1xx_hal_flash_ex.h"
-#include "gpio.h"
 /*
 config
-[15:9]  [8:7]           [6]             [5]             [4:0]
-can_id  |feedback rate  |motor 2 type   |motor 1 type   |mode
+[15:8]      [7:5]   [4:3]           [2:0]
+reserved    |can_id |feedback rate  |mode
+Caution: The hardware flash controller could not write any data smaller than uint16_t
 */
+extern "C" unsigned char _config_start[];   /* = 0x08007C00 */
+extern "C" unsigned char _config_size[];     /* = 0x400 */
+extern "C" unsigned char _config_end[];     /* = 0x08008000 */
+
+const uint32_t CONFIG_START_ADDR = ((uint32_t)_config_start);
+const uint32_t CONFIG_SIZE = ((uint32_t)_config_size);
+const uint32_t TIMEOUT_MS = 3000;
+
+// Default config: CAN_ID 0x101，FB 200 Hz, INITIALIZED_ENC
+static uint16_t config = 0b1111111111111000;    
 
 enum Mode
 {
-    INITIALIZED         = 0b00000,
-    CONFIGURING_RATE    = 0b10000,
-    CONFIGURING_MOTOR2  = 0b11000,
-    CONFIGURING_MOTOR1  = 0b11100,
-    CONFIGURING_CAN     = 0b11110,
-    UNINITIALIZED       = 0b11111,
+    // Reserved 110, 100
+    INITIALIZED_NO_ENC  = 0b010,
+    INITIALIZED_ENC     = 0b000,
+    CONFIGURING_MOTOR   = 0b001,
+    CONFIGURING_RATE    = 0b011,
+    CONFIGURING_CAN     = 0b101,
+    UNINITIALIZED       = 0b111,
 };
 
 enum Feedback_Rate
 {
-    FB_50HZ     = 0b00,
-    FB_100HZ    = 0b10,
-    FB_200HZ    = 0b11,
+    FB_200HZ    = 0b00,
+    FB_100HZ    = 0b01,
+    FB_50HZ     = 0b10,
+    FB_ON_MSG   = 0b11,
 };
 
-const uint32_t CONFIG_START_ADDR = _config_start;
-const uint32_t CONFIG_SIZE = _config_size;
-const uint32_t TIMEOUT_MS = 3000;
 
 static uint16_t getFlash(uint32_t offset)
 {
-    return *(uint16_t*)(CONFIG_START_ADDR + offset);
+    return *(volatile uint16_t*)(CONFIG_START_ADDR + offset);
 }
 
 static uint8_t isConfigInitialized(uint16_t config)
 {
-    return !(config & UNINITIALIZED);
+    return !(config & 0b1);
 }
 
 static void erasePage()
@@ -46,132 +55,143 @@ static void erasePage()
     erase.TypeErase   = FLASH_TYPEERASE_PAGES;
     erase.PageAddress = CONFIG_START_ADDR;
     erase.NbPages     = 1U;
-    while(HAL_FLASH_Unlock() != HAL_OK);
-    HAL_FLASHEx_Erase(&erase, nullptr);
-    HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, (uint32_t)CONFIG_START_ADDR, (uint64_t)(config << 8 | config_iter));
-    while(HAL_FLASH_Lock() != HAL_OK);
+    uint32_t erase_err;
+    HAL_FLASH_Unlock();
+    HAL_FLASHEx_Erase(&erase, &erase_err);
+    HAL_FLASH_Lock();
 }
 
-static void write2Bits(uint32_t address, uint16_t data)
+static void write2Bits(uint32_t &iter, uint16_t data)
 {
-    address += CONFIG_START_ADDR;
+    // If the iteration exceeds the page, a page wide erase should be execuated
+    if (iter >= CONFIG_SIZE)
+    {
+        erasePage();
+        iter = 0;
+        write2Bits(iter, config);        // iter = 0
+    }
+
+    uint32_t address = iter + CONFIG_START_ADDR;
     if (address & 0b1)
     {
         address &= 0xFFFE;
     }
-    while(HAL_FLASH_Unlock() != HAL_OK);
-    HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, address, static_cast<uint64_t>(data));
-    while(HAL_FLASH_Lock() != HAL_OK);
+    HAL_FLASH_Unlock();
+    HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, address, data);
+    HAL_FLASH_Lock();
+    iter += 2;
 }
 
-static uint8_t updateConfig(uint16_t latest_functionable_config, uint16_t &latest_config, int iter)
+static uint8_t updateConfig(uint16_t &config_iter, uint32_t &iter)
 {
-    switch (latest_config & UNINITIALIZED)
+    switch (config_iter & UNINITIALIZED)
     {
-        case INITIALIZED:
-            // This case shouldn't be selected, so there's no operations
+        case CONFIGURING_MOTOR:
+            config_iter = (config_iter & ~0b111) | INITIALIZED_NO_ENC;
+            write2Bits(iter, config_iter);
+            HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
+            HAL_Delay(TIMEOUT_MS);
+            HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
+            config_iter = (config_iter & ~0b111) | INITIALIZED_ENC;
+            write2Bits(iter, config_iter);
             return 0;
             break;
         case CONFIGURING_RATE:
-            HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
-            for (int i = 8; i > 7; i --)
-            {
-                if (last_config & (0b1 << i))
-                {
-                    last_config &= 0xFF & 0b1 << i;
-                    write2Bits(iter, last_config);
-                    break;
-                }
-            }
-            HAL_Delay(TIMEOUT_MS);
-            last_config &= 0b1111111111100000 | INITIALIZED;
-            write2Bits(iter, last_config);
-            return 0;
-            break;
-        case CONFIGURING_MOTOR2:
-            last_config &= 0b1111111111100000 | CONFIGURING_RATE;
-            write2Bits(iter, last_config);
-            for (int i = 0; i < 16; i++)
-            {
-                HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
-                HAL_Delay(200);
-            }
-            last_config &= 0b1111111110100000 | CONFIGURING_RATE;
-            write2Bits(iter, last_config);
-            return 1;
-            break;
-        case CONFIGURING_MOTOR1:
-            last_config &= 0b1111111111100000 | CONFIGURING_MOTOR2;
-            write2Bits(iter, last_config);
+        {
+            uint8_t fb_rate_iter = static_cast<uint8_t>((config_iter & 0b11000) + 0b1000);
+            fb_rate_iter &= 0b11000;
+            config_iter &= ~ 0b11000;
+            config_iter |= fb_rate_iter;
+            write2Bits(iter, config_iter);
             for (int i = 0; i < 30; i++)
             {
                 HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
                 HAL_Delay(100);
             }
-            last_config &= 0b1111111111000000 | CONFIGURING_MOTOR2;
-            write2Bits(iter, last_config);
+            config_iter = (config_iter & ~0b111) | CONFIGURING_MOTOR;
+            write2Bits(iter, config_iter);
             return 1;
             break;
+        }
         case CONFIGURING_CAN:
+        {
+            uint8_t id_iter = static_cast<uint8_t>((config_iter & 0b11100000) + 0b100000);
+            config_iter &= ~ 0b11100000;
+            config_iter |= id_iter;
+            write2Bits(iter, config_iter);
             HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
-            HAL_Delay_(100);
+            HAL_Delay(100);
             HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
-            for (int i = 15; i > 8; i --)
-            {
-                if (last_config & (0b1 << i))
-                {
-                    last_config &= 0xFF & 0b1 << i;
-                    write2Bits(iter, last_config);
-                    break;
-                }
-            }
             HAL_Delay(TIMEOUT_MS);
-            last_config &= 0b1111111111100000 | CONFIGURING_MOTOR1;
-            write2Bits(iter, last_config);
+            config_iter = (config_iter & ~0b111) | CONFIGURING_RATE;
+            write2Bits(iter, config_iter);
             return 1;
             break;
-        case UNINITIALIZED:
+        }
+        case INITIALIZED_NO_ENC:
+        case INITIALIZED_ENC:
+        case UNINITIALIZED: // It's the default value of config_iter instead of the last config in flash
         default:
-            last_config &= 0b1111111111100000 | CONFIGURING_CAN;
-            write2Bits(iter, last_config);
-            HAL_Delay(TIMEOUT_MS);
-            write2Bits(iter, latest_functionable_config);
-            config_iter = latest_functionable_config;
+            config_iter = 0b1111111111111000 | CONFIGURING_CAN;
+            write2Bits(iter, config_iter);
+            HAL_Delay(1000);
+            write2Bits(iter, config);
+            config_iter = config;
             return 0;
             break;
     }
 }
 
-uint16_t getConfig()
+static void convertConfig(uint16_t config_in, Config* config_out)
 {
-    uint16_t config = 0b0000000111100000;    // Default config: CAN_ID 0x101 FB 200 Hz, motor type both 530, INITIALIZED
-    uint16_t config_iter = 0x00FF;
-    
-    // Set config with the lastest functionable config
-    // Set config_iter with the lastest config
-    int iter = 0;
+    config_out->mode = NORMAL;
+    config_out->id = ((config_in >> 5) & 0b111) + 1;
+    switch ((config_in >> 3) & 0b11)
+    {
+        case FB_ON_MSG:
+            config_out->feedback_interval = 0;
+            break;
+        case FB_50HZ:
+            config_out->feedback_interval = 20;
+            break;
+        case FB_100HZ:
+            config_out->feedback_interval = 10;
+            break;
+        case FB_200HZ:
+        default:
+            config_out->feedback_interval = 5;
+            break;
+    }
+    config_out->motor_type = (config_in >> 1) & 0b1;
+}
+
+static void getLatest(uint32_t& iter, uint16_t& config_iter)
+{
     for (iter = 0; iter < CONFIG_SIZE; iter += 2)
     {
-        config_iter = getFlash(iter);
-        if (isConfigInitialized(config_iter))
+        uint16_t config_temp = getFlash(iter);
+        if (isConfigInitialized(config_temp))
         {
-            config = config_iter;
+            config = config_temp;
         }
-        else
+        if (config_temp == 0xFFFF)
         {
             break;
         }
+        config_iter = config_temp;
     }
+}
 
-    // If the iteration pointed at the last Bit of the page, a page wide erase should be execuated
-    if (iter >= CONFIG_SIZE - 2)
-    {
-        erasePage();
-        write2Bits(0, config);        // iter = 0
-        write2Bits(2, config_iter);   // iter = 2
-        iter = 2;
-    }
 
-    while(updateConfig(config, config_iter, iter));
-    return config_iter;
+void getConfig(Config* config_out)
+{
+    uint16_t config_iter = 0xFFFF;
+    uint32_t iter = 0;
+
+    // Set config with the lastest functionable config
+    // Set config_iter with the lastest config
+    getLatest(iter, config_iter);
+
+    while(updateConfig(config_iter, iter));
+    convertConfig(config_iter, config_out);
 }

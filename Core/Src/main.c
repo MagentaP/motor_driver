@@ -24,8 +24,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include <stdint.h>
-#include "config.h"
+#include "conductor.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -46,7 +45,7 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-uint8_t initialized = 0;
+uint8_t stamp = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -54,10 +53,7 @@ void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
 void HAL_SYSTICK_Callback(void)
 {
-    if (initialized)
-    {
-        
-    }
+    stamp ++;
 }
 /* USER CODE END PFP */
 
@@ -101,13 +97,14 @@ int main(void)
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
   HAL_Delay(100);
-  getConfig();
+  initConductor();
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+    updateConductor(stamp);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
