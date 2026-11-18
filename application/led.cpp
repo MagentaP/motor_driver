@@ -38,11 +38,12 @@ void updateLed(Config* config, uint8_t stamp)
     {
         return;
     }
-    last_stamp = stamp;
+    last_stamp = stamp + dt - 150;
 
     switch (config->mode)
     {
         case NORMAL:
+        case TIMEOUT:
             updateNormal(config);
             break;
         case ID_CONFLICT:

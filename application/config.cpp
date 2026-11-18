@@ -2,7 +2,6 @@
 #include "stm32f1xx_hal.h"
 #include "stm32f1xx_hal_flash.h"
 #include "stm32f1xx_hal_flash_ex.h"
-// #include "gpio.h"
 /*
 config
 [15:8]      [7:5]   [4:3]           [2:0]

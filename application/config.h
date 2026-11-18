@@ -5,7 +5,8 @@
 enum
 {
     NORMAL,
-    ID_CONFLICT
+    ID_CONFLICT,
+    TIMEOUT
 };
 
 #ifdef __cplusplus
