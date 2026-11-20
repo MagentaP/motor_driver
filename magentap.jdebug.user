@@ -1,0 +1,33 @@
+
+
+Breakpoint=D:/RM/motor_driver/application/conductor.cpp:259, State=BP_STATE_DISABLED
+Breakpoint=D:/RM/motor_driver/application/conductor.cpp:264, State=BP_STATE_DISABLED
+GraphedExpression="motor_angle[1]", Color=#a00909
+GraphedExpression="motor_vel[1]", DisplayFormat=DISPLAY_FORMAT_DEC, Color=#09a01b
+GraphedExpression="(encoder_instances[1]).total_pulse_", Color=#09a087
+OpenDocument="bsp_encoder.c", FilePath="D:/RM/motor_driver/bsp/bsp_encoder.c", Line=0
+OpenDocument="bsp_encoder.h", FilePath="d:/rm/motor_driver/bsp/bsp_encoder.h", Line=0
+OpenDocument="conductor.cpp", FilePath="D:/RM/motor_driver/application/conductor.cpp", Line=104
+OpenDocument="main.c", FilePath="D:/RM/motor_driver/Core/Src/main.c", Line=59
+OpenToolbar="Debug", Floating=0, x=0, y=0
+OpenWindow="Registers 1", DockArea=RIGHT, x=0, y=3, w=998, h=82, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, FilteredItems=[], RefreshRate=1
+OpenWindow="Source Files", DockArea=LEFT, x=0, y=2, w=657, h=262, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Disassembly", DockArea=RIGHT, x=0, y=2, w=998, h=97, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Memory 1", DockArea=BOTTOM, x=1, y=0, w=1681, h=658, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, EditorAddress=0x8007B30
+OpenWindow="Watched Data 1", DockArea=LEFT, x=0, y=0, w=657, h=194, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Functions", DockArea=LEFT, x=0, y=1, w=657, h=190, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Data Sampling", DockArea=RIGHT, x=0, y=1, w=998, h=118, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, VisibleTab=0, UniformSampleSpacing=0
+OpenWindow="Timeline", DockArea=RIGHT, x=0, y=0, w=998, h=348, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=1, DataPaneShown=1, PowerPaneShown=0, CodePaneShown=0, PinCursor="Cursor Movable", TimePerDiv="1 s / Div", TimeStampFormat="Time", DataGraphDrawAsPoints=0, DataGraphLegendShown=1, DataGraphUniformSampleSpacing=0, DataGraphLegendPosition="263;123", PowerGraphDrawAsPoints=0, PowerGraphLegendShown=0, PowerGraphAvgFilterTime=Off, PowerGraphAvgFilterLen=Off, PowerGraphUniformSampleSpacing=0, PowerGraphLegendPosition="477;0", CodeGraphLegendShown=0, CodeGraphLegendPosition="483;0"
+OpenWindow="Console", DockArea=BOTTOM, x=0, y=0, w=878, h=658, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+TableHeader="Functions", SortCol="Name", SortOrder="ASCENDING", VisibleCols=["Name";"Address";"Size";"#Insts";"Source"], ColWidths=[777;100;100;100;200]
+TableHeader="Source Files", SortCol="File", SortOrder="ASCENDING", VisibleCols=["File";"Status";"Size";"#Insts";"Path"], ColWidths=[211;100;100;100;584]
+TableHeader="Data Sampling Table", SortCol="Index", SortOrder="ASCENDING", VisibleCols=["Index";"Time";" motor_angle[1]";" motor_vel[1]";" (encoder_instances[1]).total_pulse_"], ColWidths=[100;100;100;100;100]
+TableHeader="Data Sampling Setup", SortCol="Expression", SortOrder="ASCENDING", VisibleCols=["Expression";"Type";"Value";"Min";"Max";"Average";"# Changes";"Min. Change";"Max. Change"], ColWidths=[100;100;100;100;100;100;100;100;181]
+TableHeader="Power Sampling", SortCol="Index", SortOrder="ASCENDING", VisibleCols=["Index";"Time";"Ch 0"], ColWidths=[100;100;100]
+TableHeader="Registers 1", SortCol="Name", SortOrder="ASCENDING", VisibleCols=["Name";"Value";"Description"], ColWidths=[100;105;776]
+TableHeader="Watched Data 1", SortCol="Expression", SortOrder="ASCENDING", VisibleCols=["Expression";"Value";"Location";"Refresh"], ColWidths=[196;100;100;261]
+TableHeader="RegisterSelectionDialog", SortCol="None", SortOrder="ASCENDING", VisibleCols=[], ColWidths=[]
+WatchedExpression="conductor.cpp::config", RefreshRate=5, Window=Watched Data 1
+WatchedExpression="motor_angle", RefreshRate=5, Window=Watched Data 1
+WatchedExpression="motor_vel", RefreshRate=5, Window=Watched Data 1
+WatchedExpression="encoder_instances", RefreshRate=5, Window=Watched Data 1
