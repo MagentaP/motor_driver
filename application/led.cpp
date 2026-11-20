@@ -43,7 +43,6 @@ void updateLed(Config* config, uint8_t stamp)
     switch (config->mode)
     {
         case NORMAL:
-        case TIMEOUT:
             updateNormal(config);
             break;
         case ID_CONFLICT:

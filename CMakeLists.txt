@@ -49,6 +49,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ./application/led.cpp
     ./application/conductor.cpp
     ./bsp/bsp_can.c
+    ./bsp/bsp_motor.c
+    ./bsp/bsp_encoder.c
 )
 
 # Add include paths

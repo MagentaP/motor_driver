@@ -9,8 +9,8 @@ void bspCanRegisterCallback(CanRxCallback callback)
 }
 
 #define BSP_CAN_FILTER_BANK  0U
-#define BSP_CAN_ID_BASE      0x100U
-#define BSP_CAN_ID_MASK      0x7F0U
+#define BSP_CAN_ID_BASE      0x200U
+#define BSP_CAN_ID_MASK      0x7E0U
 
 HAL_StatusTypeDef bspCanInit(CAN_HandleTypeDef *hcan)
 {
@@ -26,7 +26,7 @@ HAL_StatusTypeDef bspCanInit(CAN_HandleTypeDef *hcan)
     f.FilterIdHigh         = (BSP_CAN_ID_BASE << 5);
     f.FilterIdLow          = 0x0000U;
     f.FilterMaskIdHigh     = (BSP_CAN_ID_MASK << 5);
-    f.FilterMaskIdLow      = 0x0000U;
+    f.FilterMaskIdLow      = 0x0006U;
     f.FilterFIFOAssignment = CAN_RX_FIFO0;
     f.FilterActivation     = ENABLE;
 
