@@ -16,14 +16,15 @@ const uint32_t CONFIG_START_ADDR = ((uint32_t)_config_start);
 const uint32_t CONFIG_SIZE = ((uint32_t)_config_size);
 const uint32_t TIMEOUT_MS = 3000;
 
-// Default config: CAN_ID 0x101，FB 200 Hz, INITIALIZED_ENC
+// Default config: CAN_ID 0x101，FB 200 Hz, USING_56_ENC
 static uint16_t config = 0b1111111111111000;    
 
 enum Mode
 {
-    // Reserved 110, 100
-    INITIALIZED_NO_ENC  = 0b010,
-    INITIALIZED_ENC     = 0b000,
+    USING_56_ENC        = 0b000,
+    CONFIGURING_35_ENC  = 0b010,
+    USING_35_ENC        = 0b100,
+    USING_NO_ENC        = 0b110,
     CONFIGURING_MOTOR   = 0b001,
     CONFIGURING_RATE    = 0b011,
     CONFIGURING_CAN     = 0b101,
@@ -46,7 +47,15 @@ static uint16_t getFlash(uint32_t offset)
 
 static uint8_t isConfigInitialized(uint16_t config)
 {
-    return !(config & 0b1);
+    switch (config & 0b111)
+    {
+        case USING_56_ENC:
+        case USING_35_ENC:
+        case USING_NO_ENC:
+            return 1;
+        default:
+            return 0;
+    }
 }
 
 static void erasePage()
@@ -86,13 +95,23 @@ static uint8_t updateConfig(uint16_t &config_iter, uint32_t &iter)
 {
     switch (config_iter & UNINITIALIZED)
     {
-        case CONFIGURING_MOTOR:
-            config_iter = (config_iter & ~0b111) | INITIALIZED_NO_ENC;
+        case CONFIGURING_35_ENC:
+            config_iter = (config_iter & ~0b111) | USING_NO_ENC;
             write2Bits(iter, config_iter);
             HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
             HAL_Delay(TIMEOUT_MS);
             HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
-            config_iter = (config_iter & ~0b111) | INITIALIZED_ENC;
+            config_iter = (config_iter & ~0b111) | USING_35_ENC;
+            write2Bits(iter, config_iter);
+            return 0;
+            break;
+        case CONFIGURING_MOTOR:
+            config_iter = (config_iter & ~0b111) | CONFIGURING_35_ENC;
+            write2Bits(iter, config_iter);
+            HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
+            HAL_Delay(TIMEOUT_MS);
+            HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_9);
+            config_iter = (config_iter & ~0b111) | USING_56_ENC;
             write2Bits(iter, config_iter);
             return 0;
             break;
@@ -128,8 +147,9 @@ static uint8_t updateConfig(uint16_t &config_iter, uint32_t &iter)
             return 1;
             break;
         }
-        case INITIALIZED_NO_ENC:
-        case INITIALIZED_ENC:
+        case USING_56_ENC:
+        case USING_35_ENC:
+        case USING_NO_ENC:
         case UNINITIALIZED: // It's the default value of config_iter instead of the last config in flash
         default:
             config_iter = 0b1111111111111000 | CONFIGURING_CAN;
@@ -162,7 +182,21 @@ static void convertConfig(uint16_t config_in, Config* config_out)
             config_out->feedback_interval = 5;
             break;
     }
-    config_out->motor_type = (config_in >> 1) & 0b1;
+    switch (config_in & 0b111)
+    {
+        case USING_56_ENC:
+            config_out->motor_type = 0;
+            break;
+        case USING_35_ENC:
+            config_out->motor_type = 1;
+            break;
+        case USING_NO_ENC:
+            config_out->motor_type = 2;
+            break;
+        default:
+            config_out->motor_type = 0;
+            break;
+    }
 }
 
 static void getLatest(uint32_t& iter, uint16_t& config_iter)

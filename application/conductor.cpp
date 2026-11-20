@@ -7,14 +7,14 @@ protocol:
 transmit:
     can_id: 0x210 + id
     data:
-        [0]     motor 1 angle low
-        [1]     motor 1 angle high
-        [2]     motor 1 velocity low
-        [3]     motor 1 velocity high
-        [4]     motor 2 angle low
-        [5]     motor 2 angle high
-        [6]     motor 2 velocity low
-        [7]     motor 2 velocity high
+        [0]     motor 1 angle high
+        [1]     motor 1 angle low
+        [2]     motor 1 velocity high
+        [3]     motor 1 velocity low
+        [4]     motor 2 angle high
+        [5]     motor 2 angle low
+        [6]     motor 2 velocity high
+        [7]     motor 2 velocity low
 receive:
     can_id: 0x207 + id_offset
         offset range: [0, F]
@@ -29,12 +29,12 @@ receive:
             reserved    |motor 6 decay  |motor 5 decay  |...    |motor 1 decay
             0 - slow decay
             1 - fast decay
-        [2]     motor 1 target duty: motor 1 target duty on can_id: 0x210 + id_offset
-        [3]     motor 2 target duty: motor 2 target duty on can_id: 0x210 + id_offset
-        [4]     motor 3 target duty: motor 1 target duty on can_id: 0x211 + id_offset
-        [5]     motor 4 target duty: motor 2 target duty on can_id: 0x211 + id_offset
-        [6]     motor 5 target duty: motor 1 target duty on can_id: 0x212 + id_offset
-        [7]     motor 6 target duty: motor 2 target duty on can_id: 0x212 + id_offset
+        [2]     motor 1 target duty: motor 1 target duty on id: id_offset
+        [3]     motor 2 target duty: motor 2 target duty on id: id_offset
+        [4]     motor 3 target duty: motor 1 target duty on id: id_offset
+        [5]     motor 4 target duty: motor 2 target duty on id: id_offset
+        [6]     motor 5 target duty: motor 1 target duty on id: id_offset
+        [7]     motor 6 target duty: motor 2 target duty on id: id_offset
             duty type:  int8_t 
             duty range: [-100, 100]
 */
@@ -44,6 +44,8 @@ extern CAN_HandleTypeDef hcan;
 Config config;
 static uint8_t conflict_fading_cnt = 0;
 static uint8_t motor_timeout_cnt[2] = {0};
+static float motor_angle[2] = {0};
+static float motor_vel[2] = {0};
 
 static void checkIdConflict(uint32_t id)
 {
@@ -51,8 +53,8 @@ static void checkIdConflict(uint32_t id)
     {
         config.mode = ID_CONFLICT;
         conflict_fading_cnt = 0;
-        bspMotorSetOffline(0);
-        bspMotorSetOffline(1);
+        bspMotorSetOffline(0, config.motor_type);
+        bspMotorSetOffline(1, config.motor_type);
     }
 }
 
@@ -93,12 +95,12 @@ static uint8_t decodeMsg(uint32_t id, uint8_t* data)
                 motor_timeout_cnt[i] = 0;
                 if (config.mode == ID_CONFLICT)
                 {
-                    bspMotorSetOffline(0);
-                    bspMotorSetOffline(1);
+                    bspMotorSetOffline(0, config.motor_type);
+                    bspMotorSetOffline(1, config.motor_type);
                 }
                 else
                 {
-                    bspMotorSetSpeed(i, data[2 + id_offset * 2 + i], (data[1] >> (id_offset * 2 + i)) & 0b1);
+                    bspMotorSetSpeed(i, data[2 + id_offset * 2 + i], (data[1] >> (id_offset * 2 + i)) & 0b1, config.motor_type);
                 }
             }
         }
@@ -124,7 +126,7 @@ static void checkMotorTimeout(uint8_t stamp)
         }
         else
         {
-            bspMotorSetOffline(i);
+            bspMotorSetOffline(i, config.motor_type);
         }
     }
 
@@ -135,17 +137,16 @@ static void sendFeedback()
 {
     uint8_t data[8] = {0};
 
-    if (!config.motor_type)
+    if (config.motor_type != 2)
     {
         for (uint8_t i = 0; i < 2; i ++)
         {
-            uint16_t angle = (uint16_t)bspGetEncoderTotalPulse(i);
-            uint16_t vel   = (uint16_t)bspGetEncoderDeltaPulse(i);
-    
-            data[i * 4 + 0] = (uint8_t)(angle & 0xFFU);
-            data[i * 4 + 1] = (uint8_t)(angle >> 8);
-            data[i * 4 + 2] = (uint8_t)(vel   & 0xFFU);
-            data[i * 4 + 3] = (uint8_t)(vel   >> 8);
+            uint16_t angle = motor_angle[i] / TWO_PI * 65535;
+            uint16_t velocity = (uint16_t)(int16_t)(motor_vel[i] / MAX_OMEGA * 32767);
+            data[i * 4 + 0] = (uint8_t)(angle >> 8);
+            data[i * 4 + 1] = (uint8_t)(angle & 0xFFU);
+            data[i * 4 + 2] = (uint8_t)(velocity >> 8);
+            data[i * 4 + 3] = (uint8_t)(velocity & 0xFFU);
         }
     }
 
@@ -190,19 +191,95 @@ static void updateEncoder(uint8_t stamp)
         return;
     }
 
-    bspEncoderUpdate(0);
-    bspEncoderUpdate(1);
+    for (int i = 0; i < 2; i ++)
+    {
+        bspEncoderUpdate(i);
+        uint8_t ratio = 1;
+        switch (config.motor_type)
+        {
+            case 0:
+                ratio = 56;
+                break;
+            case 1:
+                ratio = 35;
+                break;
+            case 2:
+                ratio = 1;
+                break;
+            default:
+                ratio = 56;
+                break;
+        }
+        motor_vel[i] = bspGetEncoderDeltaPulse(i) * TO_OMEGA(dt, ratio);
+        motor_angle[i] = (float)(bspGetEncoderTotalPulse(i) % (int)(PULSES_PER_PEV(ratio))) * TWO_PI / PULSES_PER_PEV(ratio);
+        auto capFloat = [](float f, float cap) -> float
+        {
+            while (f < 0)
+            {
+                f += cap;
+            }
+            while (f >= cap)
+            {
+                f -= cap;
+            }
+            return f;
+        };
+        auto constraintFloat = [](float f, float constraint) -> float
+        {
+            if (f < - constraint)
+            {
+                return - constraint;
+            }
+            if (f > constraint)
+            {
+                return constraint;
+            }
+            return f;
+        };
+        motor_vel[i] = constraintFloat(motor_vel[i], MAX_OMEGA);
+        motor_angle[i] = capFloat(motor_angle[i], TWO_PI);
+    }
 
     last_stamp = stamp + dt - 5;
 }
 
+static void checkEncoder()
+{
+    if (config.motor_type == 2)
+    {
+        return;
+    }
+    uint8_t direction = 0;
+    for (uint8_t i = 0; i < 2; i++)
+    {
+        bspMotorSetSpeed(i, -10, 1, config.motor_type);
+        HAL_Delay(100);
+        bspMotorSetSpeed(i, 0, 1, config.motor_type);
+        HAL_Delay(100);
+        bspEncoderUpdate(i);
+        bspGetEncoderDeltaPulse(i);
+        bspMotorSetSpeed(i, 10, 1, config.motor_type);
+        HAL_Delay(100);
+        bspMotorSetSpeed(i, 0, 1, config.motor_type);
+        HAL_Delay(100);
+        bspEncoderUpdate(i);
+        if (bspGetEncoderDeltaPulse(i) < 0)
+        {
+            direction |= 0b1 << i;
+        }
+    }
+    bspSetEncoderDirection(direction);
+}
+
 void initConductor()
 {
-    getConfig(&config);
-    bspCanRegisterCallback(CanRxCallback(canRxCallback));
-    while(bspCanInit(&hcan) != HAL_OK);
     bspMotorInit();
     bspEncoderInit();
+    HAL_Delay(100);
+    getConfig(&config);
+    checkEncoder();
+    bspCanRegisterCallback(CanRxCallback(canRxCallback));
+    while(bspCanInit(&hcan) != HAL_OK);
 }
 
 void updateConductor(uint8_t stamp)

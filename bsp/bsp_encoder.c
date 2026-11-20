@@ -1,6 +1,18 @@
 #include "bsp_encoder.h"
 
 static EncoderInstance encoder_instances[ENCODER_NUM];
+static int8_t direction[ENCODER_NUM] = {1, 1};
+
+void bspSetEncoderDirection(uint8_t dir)
+{
+    for (uint8_t i = 0; i < 2; i ++)
+    {
+        if (dir & (0b1 << i))
+        {
+            direction[i] = -1;
+        }
+    }
+}
 
 void bspEncoderInit(void)
 {
@@ -28,7 +40,7 @@ void bspEncoderUpdate(uint8_t motor_id)
 
     uint16_t current_cnt = __HAL_TIM_GET_COUNTER(enc->htim_);
 
-    enc->delta_pulse_ = (int16_t)((current_cnt - enc->last_cnt_) * 1);
+    enc->delta_pulse_ = (int16_t)((current_cnt - enc->last_cnt_) * direction[motor_id]);
     enc->total_pulse_ += enc->delta_pulse_;
     enc->last_cnt_ = current_cnt;
 }

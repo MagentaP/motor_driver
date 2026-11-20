@@ -5,16 +5,15 @@
 
 
 /* 物理参数定义 */
-#define MOTOR_GEAR_RATIO        56.0f
-#define ENCODER_PPR             13.0f    
+#define ENCODER_PPR             11.0f    
 #define ENCODER_MULTIPLIER      4.0f     
-#define CONTROL_PERIOD_S        0.01f     // 控制周期(秒)  100Hz 
+#define TWO_PI                  (3.1415926535f * 2.0f)
+#define MAX_OMEGA               50.0f
+/* 转子转一圈对应的总脉冲数 */
+#define PULSES_PER_PEV(ratio)    (ENCODER_PPR * ENCODER_MULTIPLIER * (ratio))
 
-/* 减速箱输出轴转一圈对应的总脉冲数 */
-#define PULSES_PER_SHAFT_REV    (ENCODER_PPR * ENCODER_MULTIPLIER * MOTOR_GEAR_RATIO)
-
-/* 脉冲增量转输出轴 RPM 的转换系数: (60 / T) / PulsesPerRev */
-#define PULSE_TO_RPM_COEF       (60.0f / (CONTROL_PERIOD_S * PULSES_PER_SHAFT_REV))
+/* 脉冲增量转输出轴 Rad/s 的转换系数: (1000 / dt_ms) / PulsesPerRev * 2 * PI */
+#define TO_OMEGA(dt, ratio)             (1000.0f * TWO_PI / PULSES_PER_PEV(ratio) / (dt))
 
 typedef struct {
     TIM_HandleTypeDef* htim_;
@@ -27,9 +26,9 @@ typedef struct {
 extern "C" {
 #endif
 
-void bspMotorInit(void);
-void bspMotorSetSpeed(uint8_t motor_id, int8_t speed, uint8_t decay_mask);
-void bspMotorSetOffline(uint8_t motor_id);
+void bspMotorInit();
+void bspMotorSetSpeed(uint8_t motor_id, int8_t speed, uint8_t decay_mask, uint8_t motor_type);
+void bspMotorSetOffline(uint8_t motor_id, uint8_t motor_type);
 
 #ifdef __cplusplus
 }

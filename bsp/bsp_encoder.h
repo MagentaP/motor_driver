@@ -4,9 +4,6 @@
 #include "tim.h"
 #include <stdint.h>
 
-#define ENCODER_RESOLUTION 65536
-#define ENCODER_HALF_RESOLUTION 32768
-
 #define ENCODER_NUM 2
 
 typedef struct {
@@ -20,6 +17,7 @@ typedef struct {
 extern "C" {
 #endif
 
+void bspSetEncoderDirection(uint8_t direction);
 void bspEncoderInit(void);
 void bspEncoderUpdate(uint8_t motor_id);
 
