@@ -17,7 +17,6 @@ typedef struct {
 extern "C" {
 #endif
 
-void bspSetEncoderDirection(uint8_t direction);
 void bspEncoderInit(void);
 void bspEncoderUpdate(uint8_t motor_id);
 

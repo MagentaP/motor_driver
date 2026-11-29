@@ -194,11 +194,11 @@ static void updateEncoder(uint8_t stamp)
     for (int i = 0; i < 2; i ++)
     {
         bspEncoderUpdate(i);
-        uint8_t ratio = 1;
+        int8_t ratio = 1;
         switch (config.motor_type)
         {
             case 0:
-                ratio = 56;
+                ratio = -56;
                 break;
             case 1:
                 ratio = 35;
@@ -207,7 +207,7 @@ static void updateEncoder(uint8_t stamp)
                 ratio = 1;
                 break;
             default:
-                ratio = 56;
+                ratio = -56;
                 break;
         }
         motor_vel[i] = bspGetEncoderDeltaPulse(i) * TO_OMEGA(dt, ratio);
@@ -243,41 +243,12 @@ static void updateEncoder(uint8_t stamp)
     last_stamp = stamp + dt - 5;
 }
 
-static void checkEncoder()
-{
-    if (config.motor_type == 2)
-    {
-        return;
-    }
-    uint8_t direction = 0;
-    for (uint8_t i = 0; i < 2; i++)
-    {
-        bspMotorSetSpeed(i, -10, 1, config.motor_type);
-        HAL_Delay(100);
-        bspMotorSetSpeed(i, 0, 1, config.motor_type);
-        HAL_Delay(100);
-        bspEncoderUpdate(i);
-        bspGetEncoderDeltaPulse(i);
-        bspMotorSetSpeed(i, 10, 1, config.motor_type);
-        HAL_Delay(100);
-        bspMotorSetSpeed(i, 0, 1, config.motor_type);
-        HAL_Delay(100);
-        bspEncoderUpdate(i);
-        if (bspGetEncoderDeltaPulse(i) < 0)
-        {
-            direction |= 0b1 << i;
-        }
-    }
-    bspSetEncoderDirection(direction);
-}
-
 void initConductor()
 {
     bspMotorInit();
     bspEncoderInit();
     HAL_Delay(100);
     getConfig(&config);
-    checkEncoder();
     bspCanRegisterCallback(CanRxCallback(canRxCallback));
     while(bspCanInit(&hcan) != HAL_OK);
 }
