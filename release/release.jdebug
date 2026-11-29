@@ -22,12 +22,12 @@ void OnProjectLoad (void) {
   //
   // Dialog-generated settings
   //
-  Project.AddPathSubstitute ("D:/RM/motor_driver/release", "$(ProjectDir)");
-  Project.AddPathSubstitute ("d:/rm/motor_driver/release", "$(ProjectDir)");
   Project.SetDevice ("STM32F103C6");
   Project.SetHostIF ("USB", "20724917");
   Project.SetTargetIF ("SWD");
   Project.SetTIFSpeed ("4 MHz");
+  Project.AddPathSubstitute ("D:/RM/motor_driver/release", "$(ProjectDir)");
+  Project.AddPathSubstitute ("d:/rm/motor_driver/release", "$(ProjectDir)");
   Project.AddSvdFile ("$(InstallDir)/Config/CPU/Cortex-M3.svd");
   Project.AddSvdFile ("$(InstallDir)/Config/Peripherals/STM32F103xx.svd");
   //
